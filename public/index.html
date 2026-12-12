@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>CarForLovers Hub — Sign in</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body class="centered">
+  <div class="card login-card">
+    <div class="brand">
+      <span class="brand-mark">CFL</span>
+      <h1>CarForLovers Hub</h1>
+    </div>
+    <p class="sub">Sign in to manage your boards.</p>
+    <form id="loginForm">
+      <label for="u">Username</label>
+      <input id="u" name="username" autocomplete="username" required />
+      <label for="p">Password</label>
+      <input id="p" name="password" type="password" autocomplete="current-password" required />
+      <button type="submit" class="go">Sign in</button>
+    </form>
+    <p id="err" class="error"></p>
+  </div>
+  <script>
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const username = document.getElementById("u").value;
+      const password = document.getElementById("p").value;
+      const res = await fetch("/api/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password }),
+      });
+      if (res.ok) {
+        window.location.href = "/dashboard.html";
+      } else {
+        document.getElementById("err").textContent = "Invalid username or password.";
+      }
+    });
+    // If already logged in, skip straight to the dashboard.
+    fetch("/api/me").then((r) => r.json()).then((d) => {
+      if (d.user) window.location.href = "/dashboard.html";
+    });
+  </script>
+</body>
+</html>

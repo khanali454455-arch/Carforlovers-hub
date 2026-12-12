@@ -1,0 +1,17 @@
+{
+  "name": "carforlovers-hub",
+  "version": "1.0.0",
+  "description": "CarForLovers Hub - device backend + dashboard for ESP32-C6 dual-CAN boards",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "express-session": "^1.18.0",
+    "better-sqlite3": "^11.3.0",
+    "bcryptjs": "^2.4.3",
+    "multer": "^1.4.5-lts.1",
+    "dotenv": "^16.4.5"
+  }
+}

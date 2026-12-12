@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>CarForLovers Hub — Devices</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">CFL</span>
+      <strong>CarForLovers Hub</strong>
+    </div>
+    <div class="topbar-actions">
+      <button id="uploadBtn" class="ghost">Upload firmware</button>
+      <button id="logoutBtn" class="ghost">Sign out</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Boards</h2>
+        <span id="count" class="muted"></span>
+      </div>
+      <table class="devices">
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>Name</th>
+            <th>MAC</th>
+            <th>Firmware</th>
+            <th>VIN</th>
+            <th>IP</th>
+            <th>SSID</th>
+            <th>Last seen</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody id="deviceRows"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3 id="modalTitle">Device</h3>
+      <div id="modalBody"></div>
+      <button id="modalClose" class="ghost">Close</button>
+    </div>
+  </div>
+
+  <div id="uploadBackdrop" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>Upload firmware</h3>
+      <form id="uploadForm">
+        <label for="fwFile">.bin file</label>
+        <input id="fwFile" type="file" accept=".bin" required />
+        <label for="fwVersion">Version label</label>
+        <input id="fwVersion" placeholder="e.g. 1.0.0" required />
+        <button type="submit" class="go">Upload</button>
+      </form>
+      <p id="uploadMsg" class="muted"></p>
+      <button id="uploadClose" class="ghost">Close</button>
+    </div>
+  </div>
+
+  <script>
+    async function requireLogin() {
+      const r = await fetch("/api/me");
+      const d = await r.json();
+      if (!d.user) window.location.href = "/index.html";
+    }
+    requireLogin();
+
+    document.getElementById("logoutBtn").onclick = async () => {
+      await fetch("/api/logout", { method: "POST" });
+      window.location.href = "/index.html";
+    };
+
+    function fmtAgo(ts) {
+      if (!ts) return "never";
+      const s = Math.floor(Date.now() / 1000) - ts;
+      if (s < 60) return s + "s ago";
+      if (s < 3600) return Math.floor(s / 60) + "m ago";
+      return Math.floor(s / 3600) + "h ago";
+    }
+
+    async function loadDevices() {
+      const res = await fetch("/api/devices");
+      const devices = await res.json();
+      document.getElementById("count").textContent = devices.length + " board(s)";
+      const rows = devices
+        .map(
+          (d) => `
+        <tr>
+          <td><span class="dot ${d.online ? "on" : "off"}"></span>${d.online ? "Online" : "Offline"}</td>
+          <td>${d.name || "—"}</td>
+          <td class="mono">${d.mac}</td>
+          <td>${d.fw || "—"}</td>
+          <td class="mono">${d.vin || "—"}</td>
+          <td class="mono">${d.ip || "—"}</td>
+          <td>${d.ssid || "—"}</td>
+          <td>${fmtAgo(d.last_seen)}</td>
+          <td><button class="link" data-mac="${d.mac}">Manage</button></td>
+        </tr>`
+        )
+        .join("");
+      document.getElementById("deviceRows").innerHTML = rows || `<tr><td colspan="9" class="muted">No boards have checked in yet.</td></tr>`;
+      document.querySelectorAll("button.link").forEach((btn) => {
+        btn.onclick = () => openManage(btn.dataset.mac);
+      });
+    }
+
+    async function openManage(mac) {
+      document.getElementById("modalTitle").textContent = "Manage " + mac;
+      const fwRes = await fetch("/api/firmware");
+      const fwList = await fwRes.json();
+      const options = fwList.map((f) => `<option value="${f.filename}" data-url="/firmware/${f.filename}" data-version="${f.version}">${f.version}</option>`).join("");
+      document.getElementById("modalBody").innerHTML = `
+        <div class="field">
+          <label>Push OTA update</label>
+          <select id="fwSelect"><option value="">Choose a firmware…</option>${options}</select>
+          <button id="pushOta" class="go small">Queue OTA</button>
+        </div>
+        <div class="field">
+          <label>Send a command</label>
+          <input id="cmdInput" placeholder="e.g. REBOOT" />
+          <button id="pushCmd" class="go small">Queue command</button>
+        </div>
+        <p class="muted">Queued jobs are delivered the next time this board checks in.</p>
+      `;
+      document.getElementById("pushOta").onclick = async () => {
+        const sel = document.getElementById("fwSelect");
+        const opt = sel.selectedOptions[0];
+        if (!opt || !opt.dataset.url) return;
+        await fetch(`/api/devices/${mac}/ota`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: opt.dataset.url, version: opt.dataset.version }),
+        });
+        alert("OTA queued.");
+      };
+      document.getElementById("pushCmd").onclick = async () => {
+        const cmd = document.getElementById("cmdInput").value.trim();
+        if (!cmd) return;
+        await fetch(`/api/devices/${mac}/command`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ command: cmd }),
+        });
+        alert("Command queued.");
+      };
+      document.getElementById("modalBackdrop").classList.remove("hidden");
+    }
+    document.getElementById("modalClose").onclick = () => document.getElementById("modalBackdrop").classList.add("hidden");
+
+    document.getElementById("uploadBtn").onclick = () => document.getElementById("uploadBackdrop").classList.remove("hidden");
+    document.getElementById("uploadClose").onclick = () => document.getElementById("uploadBackdrop").classList.add("hidden");
+    document.getElementById("uploadForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const file = document.getElementById("fwFile").files[0];
+      const version = document.getElementById("fwVersion").value;
+      if (!file) return;
+      const fd = new FormData();
+      fd.append("firmware", file);
+      fd.append("version", version);
+      const res = await fetch("/api/firmware/upload", { method: "POST", body: fd });
+      const d = await res.json();
+      document.getElementById("uploadMsg").textContent = res.ok ? `Uploaded as ${d.version}.` : d.error || "Upload failed.";
+    });
+
+    loadDevices();
+    setInterval(loadDevices, 5000);
+  </script>
+</body>
+</html>
